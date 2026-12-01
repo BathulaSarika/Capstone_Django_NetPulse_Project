@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Overview | NetPulse{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">NETWORK OPERATIONS</p>
+        <h1>Overview</h1>
+        <p class="muted">A live view of registered infrastructure and its current status.</p>
+    </div>
+    <a class="button" href="{% url 'device_list' %}">View inventory</a>
+</section>
+
+<section class="metric-grid" aria-label="Device summary">
+    <article class="metric-card"><span class="metric-label">Total devices</span><strong>{{ total_devices }}</strong><span class="metric-note">Registered in inventory</span></article>
+    <article class="metric-card"><span class="metric-label">Online</span><strong class="metric-online">{{ online_devices }}</strong><span class="metric-note">Currently operational</span></article>
+    <article class="metric-card"><span class="metric-label">Offline</span><strong class="metric-offline">{{ offline_devices }}</strong><span class="metric-note">Require attention</span></article>
+    <article class="metric-card"><span class="metric-label">Locations</span><strong>{{ location_count }}</strong><span class="metric-note">Distinct sites represented</span></article>
+</section>
+
+<section class="content-card flow-card">
+    <div>
+        <p class="eyebrow">HOW DJANGO SERVES THIS PAGE</p>
+        <h2>From request to rendered dashboard</h2>
+        <p class="muted">Browser → URL route → view → Device model/ORM → SQLite → template → browser</p>
+    </div>
+    <a class="text-link" href="{% url 'device_list' %}">Explore devices <span aria-hidden="true">→</span></a>
+</section>
+{% endblock %}

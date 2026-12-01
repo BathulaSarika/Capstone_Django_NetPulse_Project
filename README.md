@@ -1,0 +1,91 @@
+# NetPulse Django
+
+An independent Django implementation of the NetPulse network-monitoring scenario. It uses its own SQLite database (`db.sqlite3`); it does not connect to or import the earlier FastAPI/React application or its database.
+
+## Setup
+
+Python 3.10+ is recommended. From this workspace:
+
+### Linux/macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+### Windows PowerShell
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+The local development settings use SQLite and Django's development server. To set a non-default secret key, set `DJANGO_SECRET_KEY` in the environment; never commit secrets. The included fallback is for local development only and must be replaced for deployment.
+
+## Model, migrations, and Admin
+
+`Device` records a unique device ID, name, type (Router/Switch/Server), IP address, status (Online/Offline), location, and creation timestamp.
+
+```bash
+python manage.py makemigrations
+python manage.py migrate
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py showmigrations devices
+python manage.py createsuperuser
+python manage.py runserver 127.0.0.1:8085
+```
+
+Create the superuser interactively; do not put its password in source control. Open <http://127.0.0.1:8085/admin/> and sign in to add, change, search, and filter Devices.
+
+## Dashboard and routes
+
+- `/` — ORM-backed dashboard totals and Django request-flow overview.
+- `/devices/` — searchable, type/status-filterable inventory table.
+- `/admin/` — Django Admin CRUD.
+
+The Add device button opens the Admin add form. Inventory search supports device name, ID, IP address, and location. The filter form uses GET parameters, and Clear removes them.
+
+MTV request flow: **browser → URL route → view → model/ORM → SQLite → template → browser**. Django ORM methods such as `Device.objects.all()`, `.count()`, and `.filter(status='Online')` build database queries; the database backend translates them to SQL, executes them in SQLite, and returns model objects or aggregate values.
+
+Example in the Django shell:
+
+```bash
+python manage.py shell
+```
+
+```python
+from devices.models import Device
+Device.objects.all()
+Device.objects.count()
+Device.objects.filter(status='Online')
+Device.objects.filter(device_type='Router')
+Device.objects.filter(location='Chennai')
+Device.objects.filter(device_name__icontains='server')
+```
+
+## Seed sample devices
+
+```bash
+python manage.py seed_devices
+python manage.py seed_devices
+```
+
+The management command defines exactly 15 sample devices: five of each type, in Chennai, Bengaluru, Hyderabad, Coimbatore, and Mumbai; 11 Online and four Offline. It uses `get_or_create(device_id=..., defaults=...)`, so repeated runs do not duplicate or overwrite records. It prints created, already-existing seed, and current total counts. A fresh database shows **15 total / 11 online / 4 offline / 5 locations**; pre-existing learner records remain and contribute to actual dashboard totals.
+
+## Tests and evidence checklist
+
+```bash
+python manage.py test
+```
+
+Tests use Django's isolated test database and cover model defaults/uniqueness/string representation, Admin configuration, dashboard metrics, inventory/search/type/status filters, empty state, ORM seed counts, repeatability, and preservation of an existing record.
+
+For lab evidence, capture:
+
+1. Admin Devices page with Add and Change actions.
+2. Dashboard totals after seeding an otherwise empty local database.
+3. Inventory search and type/status-filter results, plus the Add device form.
+4. Output from the first and second seed command runs and passing test output.
