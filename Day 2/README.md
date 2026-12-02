@@ -13,14 +13,14 @@ This day extends the Django project with reusable repository/service patterns an
 
 ## Screenshots
 
-### Device summary endpoint
-
-![Day 2 device summary JSON response](screenshots/device-summary.png)
-
 ### Swagger UI
 
 ![Day 2 Swagger UI documenting the NetPulse API](screenshots/swagger-ui.png)
 
-### Simulated probe endpoint
+### Pretty-printed summary response
 
-![Day 2 simulated probe JSON response](screenshots/device-probe.png)
+![Pretty-printed Day 2 Swagger summary response](screenshots/swagger-summary.png)
+
+### Pretty-printed simulated probe response
+
+![Pretty-printed Day 2 Swagger probe response](screenshots/swagger-probe.png)

@@ -10,9 +10,14 @@ OPENAPI_SCHEMA = {
         'version': '1.0.0',
         'description': 'Read-only device summary and simulated probe endpoints.',
     },
+    'tags': [
+        {'name': 'Summary', 'description': 'Device inventory totals.'},
+        {'name': 'Probe', 'description': 'Simulated device reachability checks.'},
+    ],
     'paths': {
         '/devices/summary/': {
             'get': {
+                'tags': ['Summary'],
                 'summary': 'Get device summary',
                 'operationId': 'getDeviceSummary',
                 'responses': {
@@ -20,6 +25,12 @@ OPENAPI_SCHEMA = {
                         'description': 'Device totals and sorted device types.',
                         'content': {
                             'application/json': {
+                                'example': {
+                                    'total_devices': 15,
+                                    'online_count': 11,
+                                    'offline_count': 4,
+                                    'device_types': ['Router', 'Server', 'Switch'],
+                                },
                                 'schema': {
                                     'type': 'object',
                                     'required': [
@@ -46,6 +57,7 @@ OPENAPI_SCHEMA = {
         },
         '/devices/{device_id}/probe/': {
             'get': {
+                'tags': ['Probe'],
                 'summary': 'Run a simulated device probe',
                 'operationId': 'getDeviceProbe',
                 'parameters': [
@@ -61,6 +73,11 @@ OPENAPI_SCHEMA = {
                         'description': 'Simulated probe result.',
                         'content': {
                             'application/json': {
+                                'example': {
+                                    'device_id': 'NP-RT-001',
+                                    'reachable': True,
+                                    'simulated': True,
+                                },
                                 'schema': {
                                     'type': 'object',
                                     'required': ['device_id', 'reachable', 'simulated'],
@@ -77,6 +94,9 @@ OPENAPI_SCHEMA = {
                         'description': 'The requested device was not found.',
                         'content': {
                             'application/json': {
+                                'example': {
+                                    'detail': 'Device NP-MISSING was not found.',
+                                },
                                 'schema': {
                                     'type': 'object',
                                     'properties': {'detail': {'type': 'string'}},
