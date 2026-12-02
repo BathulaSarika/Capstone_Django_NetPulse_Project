@@ -2,6 +2,11 @@
 
 An independent Django implementation of the NetPulse network-monitoring scenario. It uses its own SQLite database (`db.sqlite3`); it does not connect to or import the earlier FastAPI/React application or its database.
 
+## Daily progress and screenshots
+
+- [Day 1](./Day%201/README.md) — Django foundation, device inventory, and dashboard.
+- [Day 2](./Day%202/README.md) — repository/service patterns and async probe endpoints.
+
 ## Setup
 
 Python 3.10+ is recommended. From this workspace:
