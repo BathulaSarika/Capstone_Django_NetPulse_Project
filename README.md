@@ -49,6 +49,8 @@ Create the superuser interactively; do not put its password in source control. O
 
 - `/` — ORM-backed dashboard totals and Django request-flow overview.
 - `/devices/` — searchable, type/status-filterable inventory table.
+- `/docs/` — interactive Swagger UI for the JSON API.
+- `/openapi.json` — OpenAPI 3 schema used by Swagger UI.
 - `/admin/` — Django Admin CRUD.
 
 The Add device button opens the Admin add form. Inventory search supports device name, ID, IP address, and location. The filter form uses GET parameters, and Clear removes them.

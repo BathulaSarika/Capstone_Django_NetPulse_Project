@@ -17,10 +17,13 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path
 
+from devices import api_docs
 from devices import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('openapi.json', api_docs.openapi_schema, name='openapi_schema'),
+    path('docs/', api_docs.swagger_ui, name='swagger_ui'),
     path('', views.dashboard, name='dashboard'),
     path('devices/summary/', views.device_summary_api, name='device_summary'),
     path(

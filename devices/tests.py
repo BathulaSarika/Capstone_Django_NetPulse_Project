@@ -253,3 +253,22 @@ class DeviceJsonEndpointTests(TestCase):
             response.json(),
             {'detail': 'Device NP-MISSING was not found.'},
         )
+
+
+class ApiDocumentationTests(TestCase):
+    def test_openapi_schema_documents_device_endpoints(self):
+        response = self.client.get(reverse('openapi_schema'))
+
+        self.assertEqual(response.status_code, 200)
+        schema = response.json()
+        self.assertEqual(schema['openapi'], '3.0.3')
+        self.assertEqual(schema['info']['title'], 'NetPulse API')
+        self.assertIn('/devices/summary/', schema['paths'])
+        self.assertIn('/devices/{device_id}/probe/', schema['paths'])
+
+    def test_swagger_ui_uses_the_local_openapi_schema(self):
+        response = self.client.get(reverse('swagger_ui'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'NetPulse API documentation')
+        self.assertContains(response, reverse('openapi_schema'))
