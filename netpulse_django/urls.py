@@ -22,5 +22,11 @@ from devices import views
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', views.dashboard, name='dashboard'),
+    path('devices/summary/', views.device_summary_api, name='device_summary'),
+    path(
+        'devices/<str:device_id>/probe/',
+        views.device_probe_api,
+        name='device_probe',
+    ),
     path('devices/', views.device_list, name='device_list'),
 ]

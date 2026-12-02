@@ -83,6 +83,19 @@ python manage.py test
 
 Tests use Django's isolated test database and cover model defaults/uniqueness/string representation, Admin configuration, dashboard metrics, inventory/search/type/status filters, empty state, ORM seed counts, repeatability, and preservation of an existing record.
 
+## Day 2 Python fundamentals continuation
+
+This continuation adapts the Python class, collection, domain-error, and asyncio exercises to the existing Django application. `DeviceRepository` is a structural protocol implemented by `DjangoDeviceRepository`; `DeviceService` consumes the protocol and calculates a summary using Python lists and a set. The Django ORM and SQLite database remain the application's storage, and the existing dashboard and Admin continue to work.
+
+- `GET /devices/summary/` returns ORM-backed device totals and sorted unique device types as JSON.
+- `GET /devices/<device_id>/probe/` first verifies the device exists, then returns a simulated asynchronous probe result. It never changes device status.
+- Missing devices produce a JSON 404. The existing Django Admin validates duplicate device IDs; this app has no JSON create API to return an API-style 409.
+- Run `python -m examples.async_probe_demo` from the project root to compare sequential and concurrent simulated waits.
+
+Unlike the original in-memory exercise, this Django app stores devices in SQLite. Restarting the development server does not reset device records. There is no alert model in this project, so the simulated probe does not create alerts.
+
+Tests additionally cover summary calculations, JSON endpoints, missing-device errors, and the non-mutating async probe.
+
 For lab evidence, capture:
 
 1. Admin Devices page with Add and Change actions.

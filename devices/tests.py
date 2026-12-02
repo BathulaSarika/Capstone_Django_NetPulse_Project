@@ -1,13 +1,18 @@
+import asyncio
 from io import StringIO
+from unittest.mock import Mock
 
 from django.contrib import admin
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from .admin import DeviceAdmin
 from .models import Device
+from .repositories.contracts import DeviceRepository
+from .services.device_service import DeviceService
+from .services.probe import simulate_device_probe
 
 
 class DeviceModelAdminTests(TestCase):
@@ -159,4 +164,92 @@ class SeedDevicesCommandTests(TestCase):
         self.assertEqual(
             Device.objects.filter(device_name__icontains='server').count(),
             5,
+        )
+
+
+class DeviceServiceTests(SimpleTestCase):
+    def test_device_summary_for_empty_repository(self):
+        repository = Mock(spec=DeviceRepository)
+        repository.list_devices.return_value = []
+
+        summary = DeviceService(repository).get_device_summary()
+
+        self.assertEqual(
+            summary,
+            {
+                'total_devices': 0,
+                'online_count': 0,
+                'offline_count': 0,
+                'device_types': [],
+            },
+        )
+
+    def test_device_summary_counts_and_sorts_unique_types(self):
+        repository = Mock(spec=DeviceRepository)
+        repository.list_devices.return_value = [
+            Device(device_type=Device.DeviceType.SWITCH, status=Device.Status.ONLINE),
+            Device(device_type=Device.DeviceType.ROUTER, status=Device.Status.OFFLINE),
+            Device(device_type=Device.DeviceType.SWITCH, status=Device.Status.ONLINE),
+        ]
+
+        summary = DeviceService(repository).get_device_summary()
+
+        self.assertEqual(summary['total_devices'], 3)
+        self.assertEqual(summary['online_count'], 2)
+        self.assertEqual(summary['offline_count'], 1)
+        self.assertEqual(summary['device_types'], ['Router', 'Switch'])
+
+    def test_simulated_probe_returns_deterministic_result(self):
+        result = asyncio.run(simulate_device_probe('NP-TEST-01'))
+
+        self.assertEqual(
+            result,
+            {
+                'device_id': 'NP-TEST-01',
+                'reachable': True,
+                'simulated': True,
+            },
+        )
+
+
+class DeviceJsonEndpointTests(TestCase):
+    def setUp(self):
+        self.device = Device.objects.create(
+            device_id='NP-API-01',
+            device_name='API Test Router',
+            device_type=Device.DeviceType.ROUTER,
+            ip_address='10.30.0.1',
+            location='Chennai',
+        )
+
+    def test_summary_endpoint_returns_orm_backed_counts(self):
+        response = self.client.get(reverse('device_summary'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['total_devices'], 1)
+        self.assertEqual(response.json()['online_count'], 1)
+        self.assertEqual(response.json()['offline_count'], 0)
+        self.assertEqual(response.json()['device_types'], ['Router'])
+
+    def test_probe_endpoint_does_not_change_device_status(self):
+        response = self.client.get(
+            reverse('device_probe', kwargs={'device_id': self.device.device_id})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['device_id'], self.device.device_id)
+        self.assertTrue(response.json()['reachable'])
+        self.assertTrue(response.json()['simulated'])
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.status, Device.Status.ONLINE)
+
+    def test_probe_missing_device_returns_json_404(self):
+        response = self.client.get(
+            reverse('device_probe', kwargs={'device_id': 'NP-MISSING'})
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(
+            response.json(),
+            {'detail': 'Device NP-MISSING was not found.'},
         )

@@ -1,7 +1,16 @@
+from asgiref.sync import sync_to_async
 from django.db.models import Q
+from django.http import HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import render
 
+from .api_errors import handle_api_errors
 from .models import Device
+from .repositories.django_orm import DjangoDeviceRepository
+from .services.device_service import DeviceService
+from .services.probe import simulate_device_probe
+
+
+device_service = DeviceService(DjangoDeviceRepository())
 
 
 def dashboard(request):
@@ -47,3 +56,19 @@ def device_list(request):
             'statuses': Device.Status.choices,
         },
     )
+
+
+@handle_api_errors
+def device_summary_api(request):
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET'])
+    return JsonResponse(device_service.get_device_summary())
+
+
+@handle_api_errors
+async def device_probe_api(request, device_id):
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET'])
+    await sync_to_async(device_service.get_device)(device_id)
+    result = await simulate_device_probe(device_id)
+    return JsonResponse(result)
