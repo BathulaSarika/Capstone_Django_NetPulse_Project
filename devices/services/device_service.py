@@ -1,4 +1,6 @@
-from devices.models import Device
+from django.db import transaction
+
+from devices.models import Alert, Device
 from devices.repositories.contracts import DeviceRepository
 
 
@@ -19,3 +21,25 @@ class DeviceService:
             'offline_count': statuses.count(Device.Status.OFFLINE),
             'device_types': sorted(device_types),
         }
+
+    @transaction.atomic
+    def update_device_status(
+        self,
+        device_id: str,
+        status: str,
+    ) -> tuple[Device, Alert | None]:
+        device = self.repository.get_device_for_update(device_id)
+        was_online = device.status == Device.Status.ONLINE
+        device.status = status
+        self.repository.save_device(device)
+
+        alert = None
+        if was_online and status == Device.Status.OFFLINE:
+            alert = self.repository.create_alert(
+                device_id,
+                f'Device {device_id} changed from online to offline.',
+            )
+        return device, alert
+
+    def list_alerts(self) -> list[Alert]:
+        return self.repository.list_alerts()

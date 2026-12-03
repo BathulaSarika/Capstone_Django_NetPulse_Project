@@ -1,6 +1,6 @@
 import asyncio
 from io import StringIO
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from django.contrib import admin
 from django.core.management import call_command
@@ -9,8 +9,9 @@ from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from .admin import DeviceAdmin
-from .models import Device
+from .models import Alert, Device
 from .repositories.contracts import DeviceRepository
+from .repositories.django_orm import DjangoDeviceRepository
 from .services.device_service import DeviceService
 from .services.probe import simulate_device_probe
 
@@ -254,6 +255,78 @@ class DeviceJsonEndpointTests(TestCase):
             {'detail': 'Device NP-MISSING was not found.'},
         )
 
+    def test_status_change_creates_one_alert_for_online_to_offline_transition(self):
+        url = reverse('device_status', kwargs={'device_id': self.device.device_id})
+        first_response = self.client.patch(
+            url,
+            data={'status': Device.Status.OFFLINE},
+            content_type='application/json',
+        )
+        repeated_response = self.client.patch(
+            url,
+            data={'status': Device.Status.OFFLINE},
+            content_type='application/json',
+        )
+
+        self.assertEqual(first_response.status_code, 200)
+        self.assertTrue(first_response.json()['alert_created'])
+        self.assertEqual(first_response.json()['alert']['device_id'], self.device.device_id)
+        self.assertEqual(repeated_response.status_code, 200)
+        self.assertFalse(repeated_response.json()['alert_created'])
+        self.assertEqual(Alert.objects.filter(device_id=self.device.device_id).count(), 1)
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.status, Device.Status.OFFLINE)
+
+    def test_status_endpoint_validates_payload_and_missing_devices(self):
+        url = reverse('device_status', kwargs={'device_id': self.device.device_id})
+
+        invalid_response = self.client.patch(
+            url,
+            data={'status': 'unknown'},
+            content_type='application/json',
+        )
+        missing_response = self.client.patch(
+            reverse('device_status', kwargs={'device_id': 'NP-MISSING'}),
+            data={'status': Device.Status.OFFLINE},
+            content_type='application/json',
+        )
+
+        self.assertEqual(invalid_response.status_code, 400)
+        self.assertEqual(missing_response.status_code, 404)
+
+    def test_alert_endpoint_returns_persisted_alerts(self):
+        Alert.objects.create(
+            device_id=self.device.device_id,
+            message='Device changed from online to offline.',
+        )
+
+        response = self.client.get(reverse('alert_list'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['alerts']), 1)
+        self.assertEqual(response.json()['alerts'][0]['device_id'], self.device.device_id)
+
+    def test_failed_alert_creation_rolls_back_status_change(self):
+        def create_then_fail(device_id, message):
+            Alert.objects.create(device_id=device_id, message=message)
+            raise RuntimeError('Simulated alert persistence failure')
+
+        service = DeviceService(DjangoDeviceRepository())
+        with patch.object(
+            service.repository,
+            'create_alert',
+            side_effect=create_then_fail,
+        ):
+            with self.assertRaises(RuntimeError):
+                service.update_device_status(
+                    self.device.device_id,
+                    Device.Status.OFFLINE,
+                )
+
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.status, Device.Status.ONLINE)
+        self.assertFalse(Alert.objects.exists())
+
 
 class ApiDocumentationTests(TestCase):
     def test_openapi_schema_documents_device_endpoints(self):
@@ -265,6 +338,8 @@ class ApiDocumentationTests(TestCase):
         self.assertEqual(schema['info']['title'], 'NetPulse API')
         self.assertIn('/devices/summary/', schema['paths'])
         self.assertIn('/devices/{device_id}/probe/', schema['paths'])
+        self.assertIn('/devices/{device_id}/status/', schema['paths'])
+        self.assertIn('/alerts/', schema['paths'])
 
     def test_swagger_ui_uses_the_local_openapi_schema(self):
         response = self.client.get(reverse('swagger_ui'))

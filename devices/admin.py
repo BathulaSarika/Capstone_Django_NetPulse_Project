@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Device
+from .models import Alert, Device
 
 
 @admin.register(Device)
@@ -16,3 +16,11 @@ class DeviceAdmin(admin.ModelAdmin):
     search_fields = ('device_id', 'device_name', 'ip_address')
     list_filter = ('device_type', 'status')
     ordering = ('device_id',)
+
+
+@admin.register(Alert)
+class AlertAdmin(admin.ModelAdmin):
+    list_display = ('device_id', 'message', 'timestamp')
+    search_fields = ('device_id', 'message')
+    ordering = ('-timestamp',)
+    readonly_fields = ('device_id', 'message', 'timestamp')

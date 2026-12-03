@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 
 
 class Device(models.Model):
@@ -28,3 +29,15 @@ class Device(models.Model):
 
     def __str__(self):
         return f'{self.device_id} - {self.device_name}'
+
+
+class Alert(models.Model):
+    device_id = models.CharField(max_length=20, db_index=True)
+    message = models.CharField(max_length=255)
+    timestamp = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-timestamp', '-id']
+
+    def __str__(self):
+        return f'{self.device_id}: {self.message}'

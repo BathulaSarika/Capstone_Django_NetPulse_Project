@@ -1,3 +1,5 @@
+import json
+
 from asgiref.sync import sync_to_async
 from django.db.models import Q
 from django.http import HttpResponseNotAllowed, JsonResponse
@@ -63,6 +65,59 @@ def device_summary_api(request):
     if request.method != 'GET':
         return HttpResponseNotAllowed(['GET'])
     return JsonResponse(device_service.get_device_summary())
+
+
+@handle_api_errors
+def device_status_api(request, device_id):
+    if request.method != 'PATCH':
+        return HttpResponseNotAllowed(['PATCH'])
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({'detail': 'Request body must be valid JSON.'}, status=400)
+    if not isinstance(payload, dict) or set(payload) != {'status'}:
+        return JsonResponse(
+            {'detail': 'Request body must contain only a status field.'},
+            status=400,
+        )
+    status = payload['status']
+    if status not in Device.Status.values:
+        return JsonResponse(
+            {'detail': f'Status must be one of: {", ".join(Device.Status.values)}.'},
+            status=400,
+        )
+
+    device, alert = device_service.update_device_status(device_id, status)
+    response = {
+        'device_id': device.device_id,
+        'status': device.status,
+        'alert_created': alert is not None,
+    }
+    if alert is not None:
+        response['alert'] = {
+            'device_id': alert.device_id,
+            'message': alert.message,
+            'timestamp': alert.timestamp.isoformat(),
+        }
+    return JsonResponse(response)
+
+
+def alert_list_api(request):
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET'])
+    return JsonResponse(
+        {
+            'alerts': [
+                {
+                    'id': alert.id,
+                    'device_id': alert.device_id,
+                    'message': alert.message,
+                    'timestamp': alert.timestamp.isoformat(),
+                }
+                for alert in device_service.list_alerts()
+            ],
+        }
+    )
 
 
 @handle_api_errors

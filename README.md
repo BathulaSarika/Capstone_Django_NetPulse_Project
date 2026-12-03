@@ -6,6 +6,7 @@ An independent Django implementation of the NetPulse network-monitoring scenario
 
 - [Day 1](./Day%201/README.md) — Django foundation, device inventory, and dashboard.
 - [Day 2](./Day%202/README.md) — repository/service patterns and async probe endpoints.
+- [Day 3](./Day%203/README.md) — persistent alerts and atomic status changes.
 
 ## Setup
 
@@ -49,6 +50,8 @@ Create the superuser interactively; do not put its password in source control. O
 
 - `/` — ORM-backed dashboard totals and Django request-flow overview.
 - `/devices/` — searchable, type/status-filterable inventory table.
+- `/devices/<device_id>/status/` — change device status and record offline-transition alerts.
+- `/alerts/` — list persisted device alerts.
 - `/docs/` — interactive Swagger UI for the JSON API.
 - `/openapi.json` — OpenAPI 3 schema used by Swagger UI.
 - `/admin/` — Django Admin CRUD.
