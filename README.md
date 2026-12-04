@@ -11,6 +11,7 @@ An independent Django implementation of the NetPulse network-monitoring scenario
 - [Day 5](./Day%205/README.md) — searchable/paginated JSON inventory and repeatable SQLite demo data.
 - [Day 6](./Day%206/README.md) — device registration, duplicate handling, and combined search/filter controls.
 - [Day 7](./Day%207/README.md) — SQLite device/alert analytics and reversible demo alerts.
+- [Day 8](./Day%208/README.md) — independent Django fundamentals, Admin, dashboard, filters, and repeatable seed data.
 
 ## Setup
 

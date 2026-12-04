@@ -1,0 +1,30 @@
+{% extends "devices/base.html" %}
+
+{% block title %}Overview | NetPulse{% endblock %}
+
+{% block content %}
+<section class="page-heading">
+    <div>
+        <p class="eyebrow">NETWORK OPERATIONS</p>
+        <h1>Device overview</h1>
+        <p class="muted">A live summary of the devices registered in this workspace.</p>
+    </div>
+    <a class="button" href="{% url 'devices:list' %}">Browse inventory</a>
+</section>
+
+<section class="metric-grid" aria-label="Device summary">
+    <article class="metric-card"><span class="metric-label">Total devices</span><strong>{{ total_devices }}</strong><span class="metric-note">Registered assets</span></article>
+    <article class="metric-card"><span class="metric-label">Online</span><strong class="online">{{ online_devices }}</strong><span class="metric-note">Operational</span></article>
+    <article class="metric-card"><span class="metric-label">Offline</span><strong class="offline">{{ offline_devices }}</strong><span class="metric-note">Require attention</span></article>
+    <article class="metric-card"><span class="metric-label">Locations</span><strong>{{ location_count }}</strong><span class="metric-note">Distinct sites</span></article>
+</section>
+
+<section class="content-card intro-card">
+    <div>
+        <p class="eyebrow">DJANGO MTV FLOW</p>
+        <h2>From request to rendered page</h2>
+        <p class="muted">Browser → URL → view → Device model/ORM → SQLite → template → browser</p>
+    </div>
+    <a class="text-link" href="{% url 'devices:list' %}">Open device inventory <span aria-hidden="true">→</span></a>
+</section>
+{% endblock %}
