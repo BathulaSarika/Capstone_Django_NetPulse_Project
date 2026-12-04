@@ -7,6 +7,7 @@ An independent Django implementation of the NetPulse network-monitoring scenario
 - [Day 1](./Day%201/README.md) — Django foundation, device inventory, and dashboard.
 - [Day 2](./Day%202/README.md) — repository/service patterns and async probe endpoints.
 - [Day 3](./Day%203/README.md) — persistent alerts and atomic status changes.
+- [Day 4](./Day%204/README.md) — structured logs and request tracing.
 
 ## Setup
 
@@ -29,6 +30,8 @@ python -m pip install -r requirements.txt
 ```
 
 The local development settings use SQLite and Django's development server. To set a non-default secret key, set `DJANGO_SECRET_KEY` in the environment; never commit secrets. The included fallback is for local development only and must be replaced for deployment.
+
+Application logs are structured JSON and include a validated `request_id` returned in the `X-Request-ID` response header. Do not log request bodies, secrets, or personal data; see [Day 4](./Day%204/README.md) for examples and the redaction safeguard.
 
 ## Model, migrations, and Admin
 

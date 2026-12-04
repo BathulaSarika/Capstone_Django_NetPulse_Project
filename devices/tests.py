@@ -1,14 +1,20 @@
 import asyncio
+import io
+import json
+import logging
+import re
 from io import StringIO
 from unittest.mock import Mock, patch
 
+import structlog
 from django.contrib import admin
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from .admin import DeviceAdmin
+from .logging_config import redact_sensitive_fields
 from .models import Alert, Device
 from .repositories.contracts import DeviceRepository
 from .repositories.django_orm import DjangoDeviceRepository
@@ -347,3 +353,168 @@ class ApiDocumentationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'NetPulse API documentation')
         self.assertContains(response, reverse('openapi_schema'))
+
+
+class RequestTracingTests(TestCase):
+    def test_safe_supplied_request_id_is_returned_and_logged(self):
+        output = io.StringIO()
+        handler = logging.getLogger('netpulse').handlers[0]
+        original_stream = handler.stream
+        handler.setStream(output)
+        try:
+            response = self.client.get(
+                f'{reverse("device_summary")}?token=FAKE-QUERY-SECRET',
+                HTTP_X_REQUEST_ID='lab-trace-401',
+            )
+        finally:
+            handler.setStream(original_stream)
+
+        self.assertEqual(response['X-Request-ID'], 'lab-trace-401')
+        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        completed = next(event for event in events if event['event'] == 'request_completed')
+        self.assertEqual(completed['request_id'], 'lab-trace-401')
+        self.assertEqual(completed['method'], 'GET')
+        self.assertEqual(completed['path'], 'devices/summary/')
+        self.assertEqual(completed['status_code'], 200)
+        self.assertIn('duration_ms', completed)
+        self.assertIn('timestamp', completed)
+        self.assertEqual(completed['level'], 'info')
+        self.assertNotIn('FAKE-QUERY-SECRET', output.getvalue())
+
+    def test_status_events_share_request_id_after_atomic_commit(self):
+        Device.objects.create(
+            device_id='NP-TRACE-01',
+            device_name='Tracing Test Router',
+            device_type=Device.DeviceType.ROUTER,
+            ip_address='10.40.0.1',
+            location='Test Lab',
+        )
+        output = io.StringIO()
+        handler = logging.getLogger('netpulse').handlers[0]
+        original_stream = handler.stream
+        handler.setStream(output)
+        try:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.patch(
+                    reverse('device_status', kwargs={'device_id': 'NP-TRACE-01'}),
+                    data={'status': Device.Status.OFFLINE},
+                    content_type='application/json',
+                    HTTP_X_REQUEST_ID='lab-status-401',
+                )
+                repeated_response = self.client.patch(
+                    reverse('device_status', kwargs={'device_id': 'NP-TRACE-01'}),
+                    data={'status': Device.Status.OFFLINE},
+                    content_type='application/json',
+                    HTTP_X_REQUEST_ID='lab-status-repeat',
+                )
+        finally:
+            handler.setStream(original_stream)
+
+        self.assertEqual(response['X-Request-ID'], 'lab-status-401')
+        self.assertEqual(repeated_response['X-Request-ID'], 'lab-status-repeat')
+        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        traced_events = [event for event in events if event['request_id'] == 'lab-status-401']
+        self.assertEqual(
+            {event['event'] for event in traced_events},
+            {'device_status_changed', 'offline_alert_created', 'request_completed'},
+        )
+        repeated_events = [
+            event for event in events if event['request_id'] == 'lab-status-repeat'
+        ]
+        self.assertEqual(
+            [event['event'] for event in repeated_events],
+            ['request_completed'],
+        )
+
+    def test_invalid_or_missing_request_id_is_replaced_with_generated_id(self):
+        for headers in ({}, {'HTTP_X_REQUEST_ID': 'invalid id'}):
+            with self.subTest(headers=headers):
+                response = self.client.get(reverse('device_summary'), **headers)
+                self.assertRegex(response['X-Request-ID'], re.compile(r'^[a-f0-9]{32}$'))
+
+    def test_not_found_logs_one_warning_with_correlated_request_id(self):
+        output = io.StringIO()
+        handler = logging.getLogger('netpulse').handlers[0]
+        original_stream = handler.stream
+        handler.setStream(output)
+        try:
+            response = self.client.get(
+                reverse('device_probe', kwargs={'device_id': 'NP-UNKNOWN'}),
+                HTTP_X_REQUEST_ID='lab-not-found-401',
+            )
+        finally:
+            handler.setStream(original_stream)
+
+        self.assertEqual(response.status_code, 404)
+        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        warnings = [event for event in events if event['level'] == 'warning']
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0]['event'], 'device_not_found')
+        self.assertEqual(warnings[0]['device_id'], 'NP-UNKNOWN')
+        self.assertEqual(warnings[0]['request_id'], 'lab-not-found-401')
+        completed = next(event for event in events if event['event'] == 'request_completed')
+        self.assertEqual(completed['status_code'], 404)
+
+    def test_redaction_masks_sensitive_fields_in_rendered_json_log(self):
+        output = io.StringIO()
+        handler = logging.getLogger('netpulse').handlers[0]
+        original_stream = handler.stream
+        handler.setStream(output)
+        try:
+            structlog.get_logger('netpulse.tests').info(
+                'redaction_check',
+                token='DEMO-DO-NOT-USE',
+                device_id='RTR-TEST',
+            )
+        finally:
+            handler.setStream(original_stream)
+
+        event = json.loads(output.getvalue())
+        self.assertEqual(event['token'], '***')
+        self.assertEqual(event['device_id'], 'RTR-TEST')
+        self.assertNotIn('DEMO-DO-NOT-USE', output.getvalue())
+
+    def test_redaction_processor_is_case_insensitive_and_recursive(self):
+        event = redact_sensitive_fields(
+            None,
+            'info',
+            {
+                'event': 'redaction_check',
+                'API_KEY': 'fake-key',
+                'nested': [{'Authorization': 'fake-auth', 'safe': 'value'}],
+            },
+        )
+
+        self.assertEqual(event['API_KEY'], '***')
+        self.assertEqual(event['nested'][0]['Authorization'], '***')
+        self.assertEqual(event['nested'][0]['safe'], 'value')
+
+    @override_settings(ROOT_URLCONF='devices.test_urls')
+    def test_unexpected_error_logs_safe_type_and_completion(self):
+        output = io.StringIO()
+        handler = logging.getLogger('netpulse').handlers[0]
+        original_stream = handler.stream
+        handler.setStream(output)
+        self.client.raise_request_exception = False
+        try:
+            response = self.client.get(
+                '/test-error/?secret=FAKE-QUERY-SECRET',
+                HTTP_X_REQUEST_ID='lab-error-401',
+            )
+        finally:
+            handler.setStream(original_stream)
+
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response['X-Request-ID'], 'lab-error-401')
+        events = [json.loads(line) for line in output.getvalue().splitlines()]
+        errors = [event for event in events if event['event'] == 'request_unhandled_exception']
+        self.assertEqual(len(errors), 1)
+        error = next(event for event in events if event['event'] == 'request_unhandled_exception')
+        self.assertEqual(error['error_type'], 'RuntimeError')
+        self.assertEqual(error['request_id'], 'lab-error-401')
+        self.assertTrue(error['stack_trace'])
+        self.assertNotIn('Test-only exception message', output.getvalue())
+        self.assertNotIn('FAKE-QUERY-SECRET', output.getvalue())
+        completed = next(event for event in events if event['event'] == 'request_completed')
+        self.assertEqual(completed['status_code'], 500)
+        self.assertEqual(completed['path'], 'test-error/')
