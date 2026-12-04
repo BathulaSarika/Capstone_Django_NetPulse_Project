@@ -1,4 +1,4 @@
-# NetPulse security assessment — Day 9
+# NetPulse security assessment
 
 ## Scope and stack
 
