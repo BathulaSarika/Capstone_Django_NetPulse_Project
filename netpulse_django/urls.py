@@ -25,6 +25,7 @@ urlpatterns = [
     path('openapi.json', api_docs.openapi_schema, name='openapi_schema'),
     path('docs/', api_docs.swagger_ui, name='swagger_ui'),
     path('', views.dashboard, name='dashboard'),
+    path('analytics/devices', views.device_analytics_api, name='device_analytics'),
     path('alerts/', views.alert_list_api, name='alert_list'),
     path('devices/summary/', views.device_summary_api, name='device_summary'),
     path(

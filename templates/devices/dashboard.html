@@ -19,6 +19,69 @@
     <article class="metric-card"><span class="metric-label">Locations</span><strong>{{ location_count }}</strong><span class="metric-note">Distinct sites represented</span></article>
 </section>
 
+<section class="analytics-grid" aria-label="Device and alert analytics">
+    <article class="content-card analytics-card">
+        <div class="analytics-heading">
+            <div>
+                <p class="eyebrow">DEVICE ANALYTICS</p>
+                <h2>Health by device type</h2>
+            </div>
+            <span class="metric-note">Online and offline devices</span>
+        </div>
+        {% for group in analytics.device_type_counts %}
+        <div class="distribution-row">
+            <div class="distribution-label">
+                <strong>{{ group.device_type|title }}</strong>
+                <span>{{ group.online }} online · {{ group.offline }} offline</span>
+            </div>
+            <div class="stacked-bar" role="img" aria-label="{{ group.device_type|title }}: {{ group.online }} online, {{ group.offline }} offline">
+                <span class="stacked-online" style="width: {{ group.online_percent }}%"></span>
+                <span class="stacked-offline" style="width: {{ group.offline_percent }}%"></span>
+            </div>
+        </div>
+        {% endfor %}
+        <div class="bar-legend"><span><i class="legend-online"></i>Online</span><span><i class="legend-offline"></i>Offline</span></div>
+    </article>
+
+    <article class="content-card analytics-card">
+        <div class="analytics-heading">
+            <div>
+                <p class="eyebrow">ALERT ANALYTICS</p>
+                <h2>Alerts and repeated devices</h2>
+            </div>
+        </div>
+        <div class="alert-metrics">
+            <div><span class="metric-label">Total alerts</span><strong>{{ analytics.total_alerts }}</strong></div>
+            <div><span class="metric-label">Repeated-alert devices</span><strong>{{ analytics.repeated_alert_device_count }}</strong></div>
+        </div>
+        <h3>Repeated-alert devices</h3>
+        <div class="table-wrap">
+            <table class="compact-table">
+                <thead><tr><th>Device</th><th>ID</th><th>Alerts</th></tr></thead>
+                <tbody>
+                    {% for device in analytics.repeated_alert_devices %}
+                    <tr><td>{{ device.device_name }}</td><td class="device-id">{{ device.device_id }}</td><td>{{ device.alert_count }}</td></tr>
+                    {% empty %}
+                    <tr><td class="compact-empty" colspan="3">No devices have repeated alerts.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <h3 class="latest-heading">Latest alert per device</h3>
+        <div class="latest-alert-list">
+            {% for alert in analytics.latest_alerts %}
+            <article class="latest-alert">
+                <div><strong>{{ alert.device_name }}</strong><span class="device-id">{{ alert.device_id }}</span></div>
+                <p>{{ alert.message }}</p>
+                <time datetime="{{ alert.timestamp }}">{{ alert.timestamp }}</time>
+            </article>
+            {% empty %}
+            <p class="analytics-empty">No alerts have been recorded.</p>
+            {% endfor %}
+        </div>
+    </article>
+</section>
+
 <section class="content-card flow-card">
     <div>
         <p class="eyebrow">HOW DJANGO SERVES THIS PAGE</p>

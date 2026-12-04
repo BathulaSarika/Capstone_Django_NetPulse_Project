@@ -37,6 +37,7 @@ h2 { margin-bottom: 8px; color: var(--navy); font-size: 19px; }
 .button-secondary { border-color: var(--line); background: white; color: var(--ink); }
 .button-secondary:hover { background: #f5f8fc; }
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; }
+.analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 24px; }
 .metric-card, .content-card { border: 1px solid var(--line); border-radius: 11px; background: var(--surface); box-shadow: 0 5px 16px rgb(23 47 76 / 3%); }
 .metric-card { display: flex; min-height: 150px; flex-direction: column; padding: 21px 22px; }
 .metric-label { color: #52677e; font-size: 13px; font-weight: 650; }
@@ -44,6 +45,34 @@ h2 { margin-bottom: 8px; color: var(--navy); font-size: 19px; }
 .metric-card .metric-online { color: #16835d; }
 .metric-card .metric-offline { color: #c35655; }
 .metric-note { font-size: 12px; }
+.analytics-card { min-width: 0; padding: 21px; }
+.analytics-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 23px; }
+.analytics-heading .eyebrow { margin-bottom: 5px; }
+.analytics-heading h2 { margin-bottom: 0; }
+.distribution-row { margin-bottom: 19px; }
+.distribution-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--navy); font-size: 13px; }
+.distribution-label span { color: var(--muted); font-size: 12px; }
+.stacked-bar { display: flex; width: 100%; height: 12px; overflow: hidden; border-radius: 99px; background: #edf1f5; }
+.stacked-online { background: #16835d; }
+.stacked-offline { background: #c35655; }
+.bar-legend { display: flex; gap: 18px; color: var(--muted); font-size: 12px; }
+.bar-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.bar-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.legend-online { background: #16835d; }
+.legend-offline { background: #c35655; }
+.alert-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.alert-metrics > div { display: flex; flex-direction: column; padding: 13px 15px; border: 1px solid var(--line); border-radius: 8px; }
+.alert-metrics strong { margin-top: 3px; color: var(--navy); font-size: 25px; line-height: 1.2; }
+.analytics-card h3 { margin: 0 0 9px; color: var(--navy); font-size: 14px; }
+.compact-table th, .compact-table td { padding: 9px 10px; }
+.compact-empty { color: var(--muted); text-align: center; white-space: normal; }
+.latest-heading { margin-top: 20px !important; }
+.latest-alert-list { display: grid; gap: 9px; max-height: 420px; overflow-y: auto; }
+.latest-alert { padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.latest-alert > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--navy); font-size: 12px; }
+.latest-alert p { margin: 6px 0 4px; color: var(--ink); font-size: 12px; }
+.latest-alert time { color: var(--muted); font-size: 11px; }
+.analytics-empty { margin: 0; color: var(--muted); font-size: 13px; }
 .flow-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 24px; }
 .flow-card .eyebrow { margin-bottom: 5px; }
 .flow-card p:last-child { margin-bottom: 0; }
@@ -90,6 +119,7 @@ td { color: #3a4e64; font-size: 13px; }
 
 @media (max-width: 850px) {
     .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .analytics-grid { grid-template-columns: 1fr; }
     .filter-form { flex-wrap: wrap; }
     .search-field { flex-basis: 100%; }
 }
@@ -101,6 +131,8 @@ td { color: #3a4e64; font-size: 13px; }
     .page-heading, .flow-card { align-items: flex-start; flex-direction: column; }
     .metric-grid { gap: 11px; }
     .metric-card { min-height: 132px; padding: 16px; }
+    .analytics-card { padding: 16px; }
+    .distribution-label, .latest-alert > div { align-items: flex-start; flex-direction: column; }
     .filter-form { align-items: stretch; flex-direction: column; }
     .field { min-width: 0; }
     .filter-actions { align-items: center; }

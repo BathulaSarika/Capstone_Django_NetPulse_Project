@@ -10,6 +10,7 @@ An independent Django implementation of the NetPulse network-monitoring scenario
 - [Day 4](./Day%204/README.md) — structured logs and request tracing.
 - [Day 5](./Day%205/README.md) — searchable/paginated JSON inventory and repeatable SQLite demo data.
 - [Day 6](./Day%206/README.md) — device registration, duplicate handling, and combined search/filter controls.
+- [Day 7](./Day%207/README.md) — SQLite device/alert analytics and reversible demo alerts.
 
 ## Setup
 
@@ -55,13 +56,14 @@ Create the superuser interactively; do not put its password in source control. O
 
 - `/` — ORM-backed dashboard totals and Django request-flow overview.
 - `/devices/` — searchable, type/status-filterable inventory table.
+- `/analytics/devices` — read-only SQL analytics for devices and alerts.
 - `/devices/<device_id>/status/` — change device status and record offline-transition alerts.
 - `/alerts/` — list persisted device alerts.
 - `/docs/` — interactive Swagger UI for the JSON API.
 - `/openapi.json` — OpenAPI 3 schema used by Swagger UI.
 - `/admin/` — Django Admin CRUD.
 
-The Add device button opens the Admin add form. Inventory search supports device name, ID, IP address, and location. The filter form uses GET parameters, and Clear removes them.
+The inventory includes a device registration form. Search supports device name, ID, IP address, and location; type and status filters can be combined, and Clear removes them.
 
 MTV request flow: **browser → URL route → view → model/ORM → SQLite → template → browser**. Django ORM methods such as `Device.objects.all()`, `.count()`, and `.filter(status='Online')` build database queries; the database backend translates them to SQL, executes them in SQLite, and returns model objects or aggregate values.
 

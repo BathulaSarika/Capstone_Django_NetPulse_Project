@@ -13,11 +13,13 @@ from .api_errors import handle_api_errors
 from .forms import DeviceRegistrationForm
 from .models import Device
 from .repositories.django_orm import DjangoDeviceRepository
+from .services.device_analytics import DeviceAnalyticsService
 from .services.device_service import DeviceService
 from .services.probe import simulate_device_probe
 
 
 device_service = DeviceService(DjangoDeviceRepository())
+device_analytics_service = DeviceAnalyticsService()
 MAX_PAGE_SIZE = 100
 DEVICE_REGISTRATION_FIELDS = {
     'device_id',
@@ -188,12 +190,13 @@ def _device_list_context(request, registration_form=None, registration_open=Fals
 
 
 def dashboard(request):
-    devices = Device.objects.all()
+    analytics = device_analytics_service.get_analytics()
     context = {
-        'total_devices': devices.count(),
-        'online_devices': devices.filter(status=Device.Status.ONLINE).count(),
-        'offline_devices': devices.filter(status=Device.Status.OFFLINE).count(),
-        'location_count': devices.values('location').distinct().count(),
+        'total_devices': analytics['total_devices'],
+        'online_devices': analytics['online_devices'],
+        'offline_devices': analytics['offline_devices'],
+        'location_count': Device.objects.values('location').distinct().count(),
+        'analytics': analytics,
     }
     return render(request, 'devices/dashboard.html', context)
 
@@ -228,6 +231,12 @@ def device_list(request):
         'devices/device_list.html',
         _device_list_context(request),
     )
+
+
+def device_analytics_api(request):
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET'])
+    return JsonResponse(device_analytics_service.get_analytics())
 
 
 @handle_api_errors

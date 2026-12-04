@@ -16,6 +16,7 @@ OPENAPI_SCHEMA = {
     },
     'tags': [
         {'name': 'Devices', 'description': 'Searchable, optionally paginated inventory.'},
+        {'name': 'Analytics', 'description': 'Read-only device and alert analytics.'},
         {'name': 'Summary', 'description': 'Device inventory totals.'},
         {'name': 'Probe', 'description': 'Simulated device reachability checks.'},
         {'name': 'Status', 'description': 'Device status changes and transition alerts.'},
@@ -177,6 +178,101 @@ OPENAPI_SCHEMA = {
                     },
                     '400': {'description': 'Malformed or invalid registration data.'},
                     '409': {'description': 'A device with this device_id already exists.'},
+                },
+            },
+        },
+        '/analytics/devices': {
+            'get': {
+                'tags': ['Analytics'],
+                'summary': 'Get device and alert analytics',
+                'description': (
+                    'Read-only aggregates grouped by device type, alert counts per device, '
+                    'repeated-alert devices, and the latest alert for each device.'
+                ),
+                'operationId': 'getDeviceAnalytics',
+                'responses': {
+                    '200': {
+                        'description': 'Current SQLite device and alert analytics.',
+                        'content': {
+                            'application/json': {
+                                'schema': {
+                                    'type': 'object',
+                                    'required': [
+                                        'total_devices',
+                                        'online_devices',
+                                        'offline_devices',
+                                        'device_type_counts',
+                                        'total_alerts',
+                                        'devices_with_alerts',
+                                        'repeated_alert_device_count',
+                                        'alert_counts_by_device',
+                                        'repeated_alert_devices',
+                                        'latest_alerts',
+                                    ],
+                                    'properties': {
+                                        'total_devices': {'type': 'integer'},
+                                        'online_devices': {'type': 'integer'},
+                                        'offline_devices': {'type': 'integer'},
+                                        'device_type_counts': {
+                                            'type': 'array',
+                                            'items': {
+                                                'type': 'object',
+                                                'properties': {
+                                                    'device_type': {'type': 'string'},
+                                                    'total': {'type': 'integer'},
+                                                    'online': {'type': 'integer'},
+                                                    'offline': {'type': 'integer'},
+                                                    'online_percent': {'type': 'integer'},
+                                                    'offline_percent': {'type': 'integer'},
+                                                },
+                                            },
+                                        },
+                                        'total_alerts': {'type': 'integer'},
+                                        'devices_with_alerts': {'type': 'integer'},
+                                        'repeated_alert_device_count': {'type': 'integer'},
+                                        'alert_counts_by_device': {
+                                            'type': 'array',
+                                            'items': {
+                                                'type': 'object',
+                                                'properties': {
+                                                    'device_id': {'type': 'string'},
+                                                    'device_name': {'type': 'string'},
+                                                    'alert_count': {'type': 'integer'},
+                                                },
+                                            },
+                                        },
+                                        'repeated_alert_devices': {
+                                            'type': 'array',
+                                            'items': {
+                                                'type': 'object',
+                                                'properties': {
+                                                    'device_id': {'type': 'string'},
+                                                    'device_name': {'type': 'string'},
+                                                    'alert_count': {'type': 'integer'},
+                                                },
+                                            },
+                                        },
+                                        'latest_alerts': {
+                                            'type': 'array',
+                                            'items': {
+                                                'type': 'object',
+                                                'properties': {
+                                                    'alert_id': {'type': 'integer'},
+                                                    'device_id': {'type': 'string'},
+                                                    'device_name': {'type': 'string'},
+                                                    'message': {'type': 'string'},
+                                                    'timestamp': {
+                                                        'type': 'string',
+                                                        'format': 'date-time',
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
                 },
             },
         },

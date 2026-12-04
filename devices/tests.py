@@ -3,21 +3,26 @@ import io
 import json
 import logging
 import re
+from datetime import timedelta
 from io import StringIO
 from unittest.mock import Mock, patch
 
 import structlog
 from django.contrib import admin
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .admin import DeviceAdmin
+from .demo_alerts import DAY_7_DEMO_ALERTS
 from .logging_config import redact_sensitive_fields
 from .models import Alert, Device
 from .repositories.contracts import DeviceRepository
 from .repositories.django_orm import DjangoDeviceRepository
+from .services.device_analytics import DeviceAnalyticsService
 from .services.device_service import DeviceService
 from .services.probe import simulate_device_probe
 from .seed_data import seed_day_5_devices
@@ -457,6 +462,190 @@ class SeedDevicesCommandTests(TestCase):
         )
 
 
+class DeviceAnalyticsTests(TestCase):
+    def setUp(self):
+        Device.objects.create(
+            device_id='NP-AN-01',
+            device_name='Analytics Router',
+            device_type=Device.DeviceType.ROUTER,
+            ip_address='10.40.0.1',
+            status=Device.Status.ONLINE,
+            location='Analytics Lab',
+        )
+        Device.objects.create(
+            device_id='NP-AN-02',
+            device_name='Analytics Switch',
+            device_type=Device.DeviceType.SWITCH,
+            ip_address='10.40.0.2',
+            status=Device.Status.OFFLINE,
+            location='Analytics Lab',
+        )
+        Device.objects.create(
+            device_id='NP-AN-03',
+            device_name='Analytics Server',
+            device_type=Device.DeviceType.SERVER,
+            ip_address='10.40.0.3',
+            status=Device.Status.ONLINE,
+            location='Analytics Lab',
+        )
+
+    def test_analytics_aggregates_devices_and_alert_joins(self):
+        now = timezone.now()
+        Alert.objects.create(
+            device_id='NP-AN-01',
+            message='First router alert',
+            timestamp=now - timedelta(minutes=20),
+        )
+        Alert.objects.create(
+            device_id='NP-AN-01',
+            message='Latest router alert',
+            timestamp=now - timedelta(minutes=10),
+        )
+        Alert.objects.create(
+            device_id='NP-AN-02',
+            message='Latest switch alert',
+            timestamp=now - timedelta(minutes=5),
+        )
+
+        analytics = DeviceAnalyticsService().get_analytics()
+
+        self.assertEqual(
+            (
+                analytics['total_devices'],
+                analytics['online_devices'],
+                analytics['offline_devices'],
+            ),
+            (3, 2, 1),
+        )
+        self.assertEqual(
+            [
+                (row['device_type'], row['total'], row['online'], row['offline'])
+                for row in analytics['device_type_counts']
+            ],
+            [
+                ('router', 1, 1, 0),
+                ('switch', 1, 0, 1),
+                ('server', 1, 1, 0),
+            ],
+        )
+        self.assertEqual(analytics['total_alerts'], 3)
+        self.assertEqual(analytics['devices_with_alerts'], 2)
+        self.assertEqual(analytics['repeated_alert_device_count'], 1)
+        self.assertEqual(
+            [
+                (row['device_id'], row['alert_count'])
+                for row in analytics['alert_counts_by_device']
+            ],
+            [('NP-AN-01', 2), ('NP-AN-02', 1), ('NP-AN-03', 0)],
+        )
+        self.assertEqual(
+            [
+                (row['device_id'], row['alert_count'])
+                for row in analytics['repeated_alert_devices']
+            ],
+            [('NP-AN-01', 2)],
+        )
+        self.assertEqual(
+            [row['message'] for row in analytics['latest_alerts']],
+            ['Latest switch alert', 'Latest router alert'],
+        )
+
+    def test_analytics_handles_empty_database(self):
+        Alert.objects.all().delete()
+        Device.objects.all().delete()
+        analytics = DeviceAnalyticsService().get_analytics()
+
+        self.assertEqual(analytics['total_devices'], 0)
+        self.assertEqual(analytics['online_devices'], 0)
+        self.assertEqual(analytics['offline_devices'], 0)
+        self.assertEqual(
+            [
+                (row['device_type'], row['total'])
+                for row in analytics['device_type_counts']
+            ],
+            [('router', 0), ('switch', 0), ('server', 0)],
+        )
+        self.assertEqual(analytics['total_alerts'], 0)
+        self.assertEqual(analytics['alert_counts_by_device'], [])
+        self.assertEqual(analytics['repeated_alert_devices'], [])
+        self.assertEqual(analytics['latest_alerts'], [])
+
+    def test_analytics_endpoint_returns_json_and_is_read_only(self):
+        response = self.client.get(reverse('device_analytics'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['total_devices'], 3)
+        self.assertEqual(response.json()['total_alerts'], 0)
+        self.assertEqual(
+            self.client.post(reverse('device_analytics')).status_code,
+            405,
+        )
+
+
+class Day7DemoAlertCommandTests(TestCase):
+    def setUp(self):
+        for device_id, name, device_type, ip_address in (
+            ('NP-D5-001', 'Demo Router', Device.DeviceType.ROUTER, '10.50.0.1'),
+            ('NP-D5-002', 'Demo Offline Router', Device.DeviceType.ROUTER, '10.50.0.2'),
+            ('NP-D6-101', 'Demo Edge Router', Device.DeviceType.ROUTER, '10.50.0.3'),
+        ):
+            Device.objects.create(
+                device_id=device_id,
+                device_name=name,
+                device_type=device_type,
+                ip_address=ip_address,
+                location='Demo Lab',
+            )
+
+    def test_seed_is_repeatable_and_cleanup_preserves_unrelated_alerts(self):
+        previous_alert = Alert.objects.create(
+            device_id='NP-D5-001',
+            message='Existing learner alert',
+        )
+        unrelated_demo_alert = Alert.objects.create(
+            device_id='NP-D5-001',
+            message='[DAY7 DEMO] Learner-created alert not in seed set.',
+        )
+
+        first_output = StringIO()
+        call_command('seed_day7_alerts', stdout=first_output)
+        self.assertIn('Inserted: 4; skipped: 0', first_output.getvalue())
+        self.assertEqual(
+            Alert.objects.filter(message__startswith='[DAY7 DEMO]').count(),
+            5,
+        )
+
+        second_output = StringIO()
+        call_command('seed_day7_alerts', stdout=second_output)
+        self.assertIn('Inserted: 0; skipped: 4', second_output.getvalue())
+        self.assertEqual(
+            Alert.objects.filter(message__startswith='[DAY7 DEMO]').count(),
+            5,
+        )
+        self.assertIn(
+            'Demo alert IDs:',
+            first_output.getvalue(),
+        )
+
+        call_command('seed_day7_alerts', cleanup_demo_alerts=True)
+        self.assertEqual(Alert.objects.count(), 2)
+        self.assertTrue(Alert.objects.filter(pk=previous_alert.pk).exists())
+        self.assertTrue(Alert.objects.filter(pk=unrelated_demo_alert.pk).exists())
+        self.assertFalse(
+            Alert.objects.filter(
+                device_id__in=[device_id for device_id, _ in DAY_7_DEMO_ALERTS],
+                message__in=[message for _, message in DAY_7_DEMO_ALERTS],
+            ).exists()
+        )
+
+    def test_seed_fails_without_all_referenced_devices(self):
+        Device.objects.exclude(device_id='NP-D5-001').delete()
+
+        with self.assertRaises(CommandError):
+            call_command('seed_day7_alerts', stdout=StringIO())
+        self.assertFalse(Alert.objects.exists())
+
+
 class DeviceServiceTests(SimpleTestCase):
     def test_device_summary_for_empty_repository(self):
         repository = Mock(spec=DeviceRepository)
@@ -630,6 +819,8 @@ class ApiDocumentationTests(TestCase):
         self.assertIn('/devices/{device_id}/status/', schema['paths'])
         self.assertIn('/alerts/', schema['paths'])
         self.assertIn('/devices/', schema['paths'])
+        self.assertIn('/analytics/devices', schema['paths'])
+        self.assertIn('get', schema['paths']['/analytics/devices'])
         self.assertIn('post', schema['paths']['/devices/'])
         self.assertEqual(
             schema['paths']['/devices/']['post']['requestBody']['content']
