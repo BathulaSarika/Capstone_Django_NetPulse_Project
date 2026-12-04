@@ -9,6 +9,7 @@ An independent Django implementation of the NetPulse network-monitoring scenario
 - [Day 3](./Day%203/README.md) — persistent alerts and atomic status changes.
 - [Day 4](./Day%204/README.md) — structured logs and request tracing.
 - [Day 5](./Day%205/README.md) — searchable/paginated JSON inventory and repeatable SQLite demo data.
+- [Day 6](./Day%206/README.md) — device registration, duplicate handling, and combined search/filter controls.
 
 ## Setup
 

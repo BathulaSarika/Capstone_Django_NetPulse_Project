@@ -91,11 +91,23 @@ class DashboardInventoryTests(TestCase):
         self.assertEqual(response.context['offline_devices'], 1)
         self.assertEqual(response.context['location_count'], 2)
 
-    def test_inventory_lists_devices_and_add_device_admin_link(self):
+    def test_inventory_lists_devices_and_registration_form(self):
         response = self.client.get(reverse('device_list'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Chennai Gateway')
-        self.assertContains(response, reverse('admin:devices_device_add'))
+        self.assertContains(response, 'Add device')
+        self.assertContains(response, 'Register device')
+        self.assertContains(response, 'name="device_id"')
+        self.assertNotContains(response, reverse('admin:devices_device_add'))
+
+    def test_add_device_button_opens_registration_form(self):
+        response = self.client.get(
+            reverse('device_list'),
+            {'add_device': '1'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<details class="register-device" open>', html=False)
 
     def test_search_matches_name_id_ip_or_location(self):
         for query, expected in (
@@ -116,6 +128,21 @@ class DashboardInventoryTests(TestCase):
             reverse('device_list'),
             {'device_type': Device.DeviceType.ROUTER, 'status': Device.Status.ONLINE},
         )
+        self.assertEqual(
+            list(response.context['devices'].values_list('device_id', flat=True)),
+            ['NP-RT-101'],
+        )
+
+    def test_search_parameter_combines_with_type_and_status_filters(self):
+        response = self.client.get(
+            reverse('device_list'),
+            {
+                'search': 'Chennai',
+                'device_type': 'router',
+                'status': 'online',
+            },
+        )
+
         self.assertEqual(
             list(response.context['devices'].values_list('device_id', flat=True)),
             ['NP-RT-101'],
@@ -210,6 +237,138 @@ class DashboardInventoryTests(TestCase):
                     HTTP_ACCEPT='application/json',
                 )
                 self.assertEqual(response.status_code, 422)
+
+    def test_json_registration_persists_device_and_preserves_request_id(self):
+        response = self.client.post(
+            reverse('device_list'),
+            data=json.dumps(
+                {
+                    'device_id': 'NP-API-201',
+                    'name': 'Registered Edge Router',
+                    'device_type': 'router',
+                    'ip_address': '192.168.80.10',
+                    'status': 'offline',
+                    'location': 'Chennai',
+                }
+            ),
+            content_type='application/json',
+            HTTP_X_REQUEST_ID='day6-register-201',
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response['X-Request-ID'], 'day6-register-201')
+        self.assertEqual(
+            response.json(),
+            {
+                'device_id': 'NP-API-201',
+                'name': 'Registered Edge Router',
+                'device_type': 'router',
+                'ip_address': '192.168.80.10',
+                'status': 'offline',
+            },
+        )
+        self.assertTrue(
+            Device.objects.filter(
+                device_id='NP-API-201',
+                status=Device.Status.OFFLINE,
+            ).exists()
+        )
+
+    def test_json_registration_defaults_status_and_rejects_duplicate_ids(self):
+        payload = {
+            'device_id': 'NP-API-202',
+            'name': 'Registered Server',
+            'device_type': 'SERVER',
+            'ip_address': '192.168.80.11',
+            'location': 'Chennai',
+        }
+        created = self.client.post(
+            reverse('device_list'),
+            data=json.dumps(payload),
+            content_type='application/json',
+        )
+
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.json()['status'], 'online')
+        self.assertEqual(created.json()['device_type'], 'server')
+
+        payload['name'] = 'Replacement Device'
+        duplicate = self.client.post(
+            reverse('device_list'),
+            data=json.dumps(payload),
+            content_type='application/json',
+        )
+
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertIn('already exists', duplicate.json()['detail'])
+        device = Device.objects.get(device_id='NP-API-202')
+        self.assertEqual(device.device_name, 'Registered Server')
+        self.assertEqual(Device.objects.filter(device_id='NP-API-202').count(), 1)
+
+    def test_json_registration_reports_invalid_schema_and_ip(self):
+        valid_payload = {
+            'device_id': 'NP-API-203',
+            'name': 'Registration Validation Router',
+            'device_type': 'router',
+            'ip_address': '192.168.80.12',
+            'location': 'Chennai',
+        }
+        invalid_payloads = (
+            {key: value for key, value in valid_payload.items() if key != 'device_id'},
+            {**valid_payload, 'device_type': 'firewall'},
+            {**valid_payload, 'ip_address': 'not-an-ip'},
+            {**valid_payload, 'unexpected': 'field'},
+        )
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                response = self.client.post(
+                    reverse('device_list'),
+                    data=json.dumps(payload),
+                    content_type='application/json',
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertTrue(response.json()['detail'])
+        self.assertFalse(Device.objects.filter(device_id='NP-API-203').exists())
+
+    def test_html_registration_redirects_with_success_and_updates_dashboard(self):
+        response = self.client.post(
+            reverse('device_list'),
+            {
+                'device_id': 'NP-WEB-201',
+                'name': 'Web Registered Switch',
+                'device_type': 'switch',
+                'ip_address': '192.168.80.13',
+                'status': 'online',
+                'location': 'Bengaluru',
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Device NP-WEB-201 registered successfully.')
+        self.assertContains(response, 'Web Registered Switch')
+        self.assertTrue(Device.objects.filter(device_id='NP-WEB-201').exists())
+        dashboard_response = self.client.get(reverse('dashboard'))
+        self.assertEqual(dashboard_response.context['total_devices'], 4)
+        self.assertEqual(dashboard_response.context['online_devices'], 3)
+
+    def test_html_registration_keeps_form_open_when_data_is_invalid(self):
+        response = self.client.post(
+            reverse('device_list'),
+            {
+                'device_id': 'NP-RT-101',
+                'name': 'Duplicate Router',
+                'device_type': 'router',
+                'ip_address': '192.168.80.14',
+                'status': 'online',
+                'location': 'Chennai',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'A device with this ID already exists.')
+        self.assertContains(response, '<details class="register-device" open>', html=False)
+        self.assertEqual(Device.objects.filter(device_id='NP-RT-101').count(), 1)
 
 
 class SeedDevicesCommandTests(TestCase):
@@ -471,13 +630,21 @@ class ApiDocumentationTests(TestCase):
         self.assertIn('/devices/{device_id}/status/', schema['paths'])
         self.assertIn('/alerts/', schema['paths'])
         self.assertIn('/devices/', schema['paths'])
+        self.assertIn('post', schema['paths']['/devices/'])
+        self.assertEqual(
+            schema['paths']['/devices/']['post']['requestBody']['content']
+            ['application/json']['schema']['required'],
+            ['device_id', 'name', 'device_type', 'ip_address', 'location'],
+        )
 
     def test_swagger_ui_uses_the_local_openapi_schema(self):
         response = self.client.get(reverse('swagger_ui'))
 
         self.assertEqual(response.status_code, 200)
+        self.assertIn('csrftoken', response.cookies)
         self.assertContains(response, 'NetPulse API documentation')
         self.assertContains(response, reverse('openapi_schema'))
+        self.assertContains(response, "request.headers['X-CSRFToken']")
 
 
 class RequestTracingTests(TestCase):

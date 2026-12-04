@@ -1,5 +1,6 @@
 from django.http import JsonResponse
 from django.shortcuts import render
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
 
 
@@ -9,7 +10,8 @@ OPENAPI_SCHEMA = {
         'title': 'NetPulse API',
         'version': '1.0.0',
         'description': (
-            'Device summary, status transitions, persisted alerts, and simulated probes.'
+            'Device registration and inventory, status transitions, persisted alerts, '
+            'and simulated probes.'
         ),
     },
     'tags': [
@@ -102,6 +104,79 @@ OPENAPI_SCHEMA = {
                         },
                     },
                     '422': {'description': 'Invalid filter or pagination parameter.'},
+                },
+            },
+            'post': {
+                'tags': ['Devices'],
+                'summary': 'Register a device',
+                'description': (
+                    'Creates and persists a device. Device IDs are supplied by the caller; '
+                    'status defaults to online when omitted.'
+                ),
+                'operationId': 'registerDevice',
+                'requestBody': {
+                    'required': True,
+                    'content': {
+                        'application/json': {
+                            'schema': {
+                                'type': 'object',
+                                'required': [
+                                    'device_id',
+                                    'name',
+                                    'device_type',
+                                    'ip_address',
+                                    'location',
+                                ],
+                                'properties': {
+                                    'device_id': {'type': 'string', 'maxLength': 20},
+                                    'name': {'type': 'string', 'maxLength': 100},
+                                    'device_type': {
+                                        'type': 'string',
+                                        'enum': ['router', 'switch', 'server'],
+                                    },
+                                    'ip_address': {
+                                        'type': 'string',
+                                        'oneOf': [
+                                            {'type': 'string', 'format': 'ipv4'},
+                                            {'type': 'string', 'format': 'ipv6'},
+                                        ],
+                                    },
+                                    'status': {
+                                        'type': 'string',
+                                        'enum': ['online', 'offline'],
+                                        'default': 'online',
+                                    },
+                                    'location': {'type': 'string', 'maxLength': 100},
+                                },
+                            },
+                            'example': {
+                                'device_id': 'RTR-106',
+                                'name': 'Chennai-Edge-Router',
+                                'device_type': 'router',
+                                'ip_address': '192.168.80.10',
+                                'location': 'Chennai',
+                                'status': 'online',
+                            },
+                        },
+                    },
+                },
+                'responses': {
+                    '201': {
+                        'description': 'Device created and persisted in SQLite.',
+                        'content': {
+                            'application/json': {
+                                'example': {
+                                    'device_id': 'RTR-106',
+                                    'name': 'Chennai-Edge-Router',
+                                    'device_type': 'router',
+                                    'ip_address': '192.168.80.10',
+                                    'status': 'online',
+                                },
+                            },
+                        },
+                    },
+                    '400': {'description': 'Malformed or invalid registration data.'},
+                    '409': {'description': 'A device with this device_id already exists.'},
                 },
             },
         },
@@ -333,5 +408,6 @@ def openapi_schema(request):
 
 
 @require_GET
+@ensure_csrf_cookie
 def swagger_ui(request):
     return render(request, 'devices/api_docs.html')

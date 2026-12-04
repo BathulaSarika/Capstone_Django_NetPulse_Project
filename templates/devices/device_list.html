@@ -9,14 +9,44 @@
         <h1>Device inventory</h1>
         <p class="muted">Search and filter the devices tracked by NetPulse.</p>
     </div>
-    <a class="button" href="{% url 'admin:devices_device_add' %}">Add device</a>
+    <a class="button" href="{% url 'device_list' %}?add_device=1#device-registration">Add device</a>
+</section>
+
+{% if messages %}
+<div class="message-list" aria-live="polite">
+    {% for message in messages %}
+    <p class="notice notice-{{ message.tags }}">{{ message }}</p>
+    {% endfor %}
+</div>
+{% endif %}
+
+<section class="content-card register-card" id="device-registration">
+    <details class="register-device" {% if registration_open %}open{% endif %}>
+        <summary class="button">Device registration form</summary>
+        <form method="post" action="{% url 'device_list' %}" class="register-form">
+            {% csrf_token %}
+            {% for field in registration_form %}
+            <div class="field">
+                {{ field.label_tag }}
+                {{ field }}
+                {% for error in field.errors %}
+                <span class="form-error" role="alert">{{ error }}</span>
+                {% endfor %}
+            </div>
+            {% endfor %}
+            <div class="register-form-actions">
+                <button class="button" type="submit">Register device</button>
+                <span class="muted">Device IDs must be unique.</span>
+            </div>
+        </form>
+    </details>
 </section>
 
 <section class="content-card filter-card">
     <form method="get" action="{% url 'device_list' %}" class="filter-form">
         <div class="field search-field">
-            <label for="q">Search</label>
-            <input id="q" type="search" name="q" value="{{ search }}" placeholder="Name, ID, IP or location">
+            <label for="search">Search</label>
+            <input id="search" type="search" name="search" value="{{ search }}" placeholder="Name, ID, IP or location">
         </div>
         <div class="field">
             <label for="device_type">Device type</label>
@@ -45,7 +75,7 @@
 
 <section class="content-card table-card">
     <div class="table-heading">
-        <h2>All devices</h2>
+        <h2>Matching devices</h2>
         <span class="result-count">{{ devices|length }} result{{ devices|length|pluralize }}</span>
     </div>
     <div class="table-wrap">
@@ -65,7 +95,7 @@
                     <td>{{ device.created_at|date:"M j, Y" }}</td>
                 </tr>
                 {% empty %}
-                <tr><td class="empty-state" colspan="7"><strong>No devices found</strong><span>Try changing your search or filters, or add a device in Admin.</span></td></tr>
+                <tr><td class="empty-state" colspan="7"><strong>No devices found</strong><span>Try changing your search or filters, or register a device above.</span></td></tr>
                 {% endfor %}
             </tbody>
         </table>

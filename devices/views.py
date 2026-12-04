@@ -2,11 +2,15 @@ import json
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import HttpResponseNotAllowed, JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 
 from .api_errors import handle_api_errors
+from .forms import DeviceRegistrationForm
 from .models import Device
 from .repositories.django_orm import DjangoDeviceRepository
 from .services.device_service import DeviceService
@@ -15,6 +19,14 @@ from .services.probe import simulate_device_probe
 
 device_service = DeviceService(DjangoDeviceRepository())
 MAX_PAGE_SIZE = 100
+DEVICE_REGISTRATION_FIELDS = {
+    'device_id',
+    'name',
+    'device_type',
+    'ip_address',
+    'status',
+    'location',
+}
 
 
 def _filtered_devices(search, device_type, status):
@@ -76,18 +88,103 @@ def _json_device_list(request):
         devices = devices[offset:]
 
     return JsonResponse(
-        [
-            {
-                'device_id': device.device_id,
-                'name': device.device_name,
-                'device_type': device.device_type.casefold(),
-                'ip_address': device.ip_address,
-                'status': device.status.casefold(),
-            }
-            for device in devices
-        ],
+        [_serialize_device(device) for device in devices],
         safe=False,
     )
+
+
+def _serialize_device(device):
+    return {
+        'device_id': device.device_id,
+        'name': device.device_name,
+        'device_type': device.device_type.casefold(),
+        'ip_address': device.ip_address,
+        'status': device.status.casefold(),
+    }
+
+
+def _save_device_registration(form):
+    try:
+        with transaction.atomic():
+            return form.save()
+    except IntegrityError:
+        form.add_error(
+            'device_id',
+            ValidationError(
+                'A device with this ID already exists.',
+                code='unique',
+            ),
+        )
+        return None
+
+
+def _registration_error_response(form):
+    duplicate_id = any(
+        error.code == 'unique'
+        for error in form.errors.as_data().get('device_id', [])
+    )
+    return JsonResponse(
+        {
+            'detail': (
+                'A device with this ID already exists.'
+                if duplicate_id
+                else 'Invalid device registration.'
+            ),
+            'errors': form.errors.get_json_data(),
+        },
+        status=409 if duplicate_id else 400,
+    )
+
+
+def _json_device_registration(request):
+    try:
+        payload = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse(
+            {'detail': 'Request body must be valid JSON.'},
+            status=400,
+        )
+    if not isinstance(payload, dict):
+        return JsonResponse(
+            {'detail': 'Request body must be a JSON object.'},
+            status=400,
+        )
+
+    unexpected_fields = sorted(set(payload) - DEVICE_REGISTRATION_FIELDS)
+    if unexpected_fields:
+        return JsonResponse(
+            {
+                'detail': 'Unexpected registration field(s).',
+                'fields': unexpected_fields,
+            },
+            status=400,
+        )
+
+    form = DeviceRegistrationForm(payload)
+    if not form.is_valid():
+        return _registration_error_response(form)
+
+    device = _save_device_registration(form)
+    if device is None:
+        return _registration_error_response(form)
+    return JsonResponse(_serialize_device(device), status=201)
+
+
+def _device_list_context(request, registration_form=None, registration_open=False):
+    search = request.GET.get('search', request.GET.get('q', '')).strip()
+    device_type = request.GET.get('device_type', '').strip()
+    status = request.GET.get('status', '').strip()
+    devices = _filtered_devices(search, device_type, status)
+    return {
+        'devices': devices,
+        'search': search,
+        'selected_type': device_type,
+        'selected_status': status,
+        'device_types': Device.DeviceType.choices,
+        'statuses': Device.Status.choices,
+        'registration_form': registration_form or DeviceRegistrationForm(),
+        'registration_open': registration_open or request.GET.get('add_device') == '1',
+    }
 
 
 def dashboard(request):
@@ -102,26 +199,34 @@ def dashboard(request):
 
 
 def device_list(request):
+    if request.method == 'POST':
+        if request.content_type == 'application/json':
+            return _json_device_registration(request)
+
+        form = DeviceRegistrationForm(request.POST)
+        if form.is_valid():
+            device = _save_device_registration(form)
+            if device is not None:
+                messages.success(
+                    request,
+                    f'Device {device.device_id} registered successfully.',
+                )
+                return redirect('device_list')
+        return render(
+            request,
+            'devices/device_list.html',
+            _device_list_context(request, form, registration_open=True),
+        )
+
+    if request.method != 'GET':
+        return HttpResponseNotAllowed(['GET', 'POST'])
     if 'application/json' in request.headers.get('Accept', '').lower():
         return _json_device_list(request)
-
-    search = request.GET.get('q', '').strip()
-    device_type = request.GET.get('device_type', '').strip()
-    status = request.GET.get('status', '').strip()
-
-    devices = _filtered_devices(search, device_type, status)
 
     return render(
         request,
         'devices/device_list.html',
-        {
-            'devices': devices,
-            'search': search,
-            'selected_type': device_type,
-            'selected_status': status,
-            'device_types': Device.DeviceType.choices,
-            'statuses': Device.Status.choices,
-        },
+        _device_list_context(request),
     )
 
 
