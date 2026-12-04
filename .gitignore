@@ -4,3 +4,5 @@ __pycache__/
 *.py[cod]
 .env
 .pytest_cache/
+Day 7/backups/
+/.day7-before-demo-alerts.sqlite3

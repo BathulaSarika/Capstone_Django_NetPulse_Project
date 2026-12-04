@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Log in | NetPulse{% endblock %}
+
+{% block content %}
+<section class="login-panel">
+    <p class="eyebrow">SECURE ACCESS</p>
+    <h1>Log in to NetPulse</h1>
+    <p class="muted">Use your assigned network operations account.</p>
+    {% if form.errors %}
+    <p class="form-error login-error" role="alert">Unable to sign in with those credentials.</p>
+    {% endif %}
+    <form method="post" action="{% url 'auth_login' %}" class="login-form">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <div class="field">
+            <label for="id_username">Username</label>
+            <input id="id_username" name="username" type="text" autocomplete="username" required autofocus>
+        </div>
+        <div class="field">
+            <label for="id_password">Password</label>
+            <input id="id_password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button class="button" type="submit">Log in</button>
+    </form>
+</section>
+{% endblock %}

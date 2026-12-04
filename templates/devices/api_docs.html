@@ -16,6 +16,19 @@
                 dom_id: '#swagger-ui',
                 docExpansion: 'full',
                 filter: new URLSearchParams(window.location.search).get('filter') || false,
+                requestInterceptor: (request) => {
+                    const csrfCookie = document.cookie
+                        .split('; ')
+                        .find((cookie) => cookie.startsWith('csrftoken='));
+                    const method = (request.method || 'GET').toUpperCase();
+                    if (csrfCookie && !['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method)) {
+                        request.headers = request.headers || {};
+                        request.headers['X-CSRFToken'] = decodeURIComponent(
+                            csrfCookie.slice('csrftoken='.length),
+                        );
+                    }
+                    return request;
+                },
             });
         });
     </script>

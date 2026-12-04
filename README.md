@@ -1,111 +1,44 @@
-# NetPulse Django
+# Capstone NetPulse Project
 
-An independent Django implementation of the NetPulse network-monitoring scenario. It uses its own SQLite database (`db.sqlite3`); it does not connect to or import the earlier FastAPI/React application or its database.
+## Hands-on summary
 
-## Daily progress and screenshots
+This repository contains the NetPulse Django application and notes for the completed hands-on days. Days 1-7 and Day 9 are summarized below. Day 8 is a standalone Django workspace at [`Day-8-Hands-on-Django-Fundamentals-and-Admin/`](./Day-8-Hands-on-Django-Fundamentals-and-Admin/) with its own code, database, instructions, and screenshots.
 
-- [Day 1](./Day%201/README.md) — Django foundation, device inventory, and dashboard.
-- [Day 2](./Day%202/README.md) — repository/service patterns and async probe endpoints.
+### Day 1 - Django fundamentals, Admin, and device inventory
 
-## Setup
+Created the Django project and devices application. Defined the Device model with a unique device ID, name, type, IP address, status, location, and creation timestamp. Added database migrations, Django Admin CRUD, an ORM-backed dashboard, and a searchable device inventory.
 
-Python 3.10+ is recommended. From this workspace:
+### Day 2 - Python repository patterns and asynchronous probes
 
-### Linux/macOS
+Added a DeviceRepository protocol and a Django ORM repository implementation. Built a service that summarizes device records, plus JSON summary and simulated asynchronous probe endpoints. Documented the API with OpenAPI and Swagger. Probes are simulated and do not contact real devices or modify records.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
+### Day 3 - Persistent alerts and atomic status updates
 
-### Windows PowerShell
+Added persistent device alerts and status/alerts API endpoints. An online-to-offline status change and its alert are saved in one database transaction. Repeating an offline update does not create a duplicate alert. Added tests for status transitions, persistence, invalid requests, and transaction rollback.
 
-```powershell
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
+### Day 4 - Structured logging and request tracing
 
-The local development settings use SQLite and Django's development server. To set a non-default secret key, set `DJANGO_SECRET_KEY` in the environment; never commit secrets. The included fallback is for local development only and must be replaced for deployment.
+Configured structured JSON application logs and middleware that validates or generates an X-Request-ID, returns it in the response, and correlates request and device events. Added safe error logging and recursive redaction for sensitive field names. Request bodies and query strings are not logged.
 
-## Model, migrations, and Admin
+### Day 5 - Inventory API, filters, and repeatable seed data
 
-`Device` records a unique device ID, name, type (Router/Switch/Server), IP address, status (Online/Offline), location, and creation timestamp.
+Added JSON inventory output with search, device type and status filters, and pagination. Created an idempotent seed script for 15 sample devices that preserves existing learner records. Repeated runs skip already-created records.
 
-```bash
-python manage.py makemigrations
-python manage.py migrate
-python manage.py check
-python manage.py makemigrations --check --dry-run
-python manage.py showmigrations devices
-python manage.py createsuperuser
-python manage.py runserver 127.0.0.1:8085
-```
+### Day 6 - Device registration and combined inventory filters
 
-Create the superuser interactively; do not put its password in source control. Open <http://127.0.0.1:8085/admin/> and sign in to add, change, search, and filter Devices.
+Added validated device registration through the JSON API and Django form. Duplicate device IDs return a conflict without replacing existing records. Inventory search, status, and device type filters can be combined, and the dashboard continues to show database-backed totals.
 
-## Dashboard and routes
+### Day 7 - Device and alert analytics
 
-- `/` — ORM-backed dashboard totals and Django request-flow overview.
-- `/devices/` — searchable, type/status-filterable inventory table.
-- `/docs/` — interactive Swagger UI for the JSON API.
-- `/openapi.json` — OpenAPI 3 schema used by Swagger UI.
-- `/admin/` — Django Admin CRUD.
+Added read-only SQLite analytics for device health by type, alert totals, repeated-alert devices, and the latest alert per device. Displayed the results on the Django dashboard and reviewed query plans. Added marked demo alerts with repeatable seeding and cleanup that preserve other alerts and device records.
 
-The Add device button opens the Admin add form. Inventory search supports device name, ID, IP address, and location. The filter form uses GET parameters, and Clear removes them.
+### Day 9 - Authentication and secure coding
 
-MTV request flow: **browser → URL route → view → model/ORM → SQLite → template → browser**. Django ORM methods such as `Device.objects.all()`, `.count()`, and `.filter(status='Online')` build database queries; the database backend translates them to SQL, executes them in SQLite, and returns model objects or aggregate values.
+Integrated Django session authentication with Argon2 password hashing and Admin/Viewer permissions. Protected data routes, restricted writes to Admins, and added CSRF protection, security headers, safe profile output, and repeatable demo-user seeding from local environment variables. This repository uses Django rather than the FastAPI/JWT/React stack described in the original lab.
 
-Example in the Django shell:
+## Project notes
 
-```bash
-python manage.py shell
-```
-
-```python
-from devices.models import Device
-Device.objects.all()
-Device.objects.count()
-Device.objects.filter(status='Online')
-Device.objects.filter(device_type='Router')
-Device.objects.filter(location='Chennai')
-Device.objects.filter(device_name__icontains='server')
-```
-
-## Seed sample devices
-
-```bash
-python manage.py seed_devices
-python manage.py seed_devices
-```
-
-The management command defines exactly 15 sample devices: five of each type, in Chennai, Bengaluru, Hyderabad, Coimbatore, and Mumbai; 11 Online and four Offline. It uses `get_or_create(device_id=..., defaults=...)`, so repeated runs do not duplicate or overwrite records. It prints created, already-existing seed, and current total counts. A fresh database shows **15 total / 11 online / 4 offline / 5 locations**; pre-existing learner records remain and contribute to actual dashboard totals.
-
-## Tests and evidence checklist
-
-```bash
-python manage.py test
-```
-
-Tests use Django's isolated test database and cover model defaults/uniqueness/string representation, Admin configuration, dashboard metrics, inventory/search/type/status filters, empty state, ORM seed counts, repeatability, and preservation of an existing record.
-
-## Day 2 Python fundamentals continuation
-
-This continuation adapts the Python class, collection, domain-error, and asyncio exercises to the existing Django application. `DeviceRepository` is a structural protocol implemented by `DjangoDeviceRepository`; `DeviceService` consumes the protocol and calculates a summary using Python lists and a set. The Django ORM and SQLite database remain the application's storage, and the existing dashboard and Admin continue to work.
-
-- `GET /devices/summary/` returns ORM-backed device totals and sorted unique device types as JSON.
-- `GET /devices/<device_id>/probe/` first verifies the device exists, then returns a simulated asynchronous probe result. It never changes device status.
-- Missing devices produce a JSON 404. The existing Django Admin validates duplicate device IDs; this app has no JSON create API to return an API-style 409.
-- Run `python -m examples.async_probe_demo` from the project root to compare sequential and concurrent simulated waits.
-
-Unlike the original in-memory exercise, this Django app stores devices in SQLite. Restarting the development server does not reset device records. There is no alert model in this project, so the simulated probe does not create alerts.
-
-Tests additionally cover summary calculations, JSON endpoints, missing-device errors, and the non-mutating async probe.
-
-For lab evidence, capture:
-
-1. Admin Devices page with Add and Change actions.
-2. Dashboard totals after seeding an otherwise empty local database.
-3. Inventory search and type/status-filter results, plus the Add device form.
-4. Output from the first and second seed command runs and passing test output.
+- The application uses Django ORM and its independent SQLite database.
+- Demo users are not created automatically. Configure private values in the ignored local .env file before running the user seeder.
+- Run the backend checks and tests with `python manage.py check` and `python manage.py test`.
+- Day 8 runs independently from its own folder; its Django code and SQLite database are separate from the root application.

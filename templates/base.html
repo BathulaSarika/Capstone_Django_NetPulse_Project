@@ -11,10 +11,22 @@
     <header class="site-header">
         <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">N</span> NetPulse</a>
         <nav aria-label="Main navigation">
+            {% if can_view_netpulse %}
             <a href="{% url 'dashboard' %}">Overview</a>
             <a href="{% url 'device_list' %}">Inventory</a>
+            <a href="{% url 'alert_list' %}">Alerts</a>
+            {% endif %}
             <a href="{% url 'swagger_ui' %}">API Docs</a>
-            <a href="{% url 'admin:index' %}">Admin</a>
+            {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
+            {% if user.is_authenticated %}
+            <span class="user-role">{{ user.get_username }} · {{ netpulse_role|default:"No role" }}</span>
+            <form method="post" action="{% url 'auth_logout' %}" class="logout-form">
+                {% csrf_token %}
+                <button type="submit" class="nav-logout">Log out</button>
+            </form>
+            {% else %}
+            <a href="{% url 'auth_login' %}">Log in</a>
+            {% endif %}
         </nav>
     </header>
     <main class="page-shell">
