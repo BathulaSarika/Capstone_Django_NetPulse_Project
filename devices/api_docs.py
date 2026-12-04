@@ -13,12 +13,98 @@ OPENAPI_SCHEMA = {
         ),
     },
     'tags': [
+        {'name': 'Devices', 'description': 'Searchable, optionally paginated inventory.'},
         {'name': 'Summary', 'description': 'Device inventory totals.'},
         {'name': 'Probe', 'description': 'Simulated device reachability checks.'},
         {'name': 'Status', 'description': 'Device status changes and transition alerts.'},
         {'name': 'Alerts', 'description': 'Persisted device alerts.'},
     ],
     'paths': {
+        '/devices/': {
+            'get': {
+                'tags': ['Devices'],
+                'summary': 'List devices',
+                'description': (
+                    'Send Accept: application/json. Without limit or offset, returns every '
+                    'matching device. An offset without a limit uses DEFAULT_PAGE_SIZE.'
+                ),
+                'operationId': 'getDevices',
+                'parameters': [
+                    {
+                        'name': 'status',
+                        'in': 'query',
+                        'required': False,
+                        'schema': {'type': 'string', 'enum': ['online', 'offline']},
+                    },
+                    {
+                        'name': 'device_type',
+                        'in': 'query',
+                        'required': False,
+                        'schema': {
+                            'type': 'string',
+                            'enum': ['router', 'switch', 'server'],
+                        },
+                    },
+                    {
+                        'name': 'search',
+                        'in': 'query',
+                        'required': False,
+                        'schema': {'type': 'string'},
+                    },
+                    {
+                        'name': 'limit',
+                        'in': 'query',
+                        'required': False,
+                        'schema': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+                    },
+                    {
+                        'name': 'offset',
+                        'in': 'query',
+                        'required': False,
+                        'schema': {'type': 'integer', 'minimum': 0},
+                    },
+                ],
+                'responses': {
+                    '200': {
+                        'description': 'A device list sorted by device_id.',
+                        'content': {
+                            'application/json': {
+                                'example': [
+                                    {
+                                        'device_id': 'NP-D5-001',
+                                        'name': 'Cisco-Core-Router-01',
+                                        'device_type': 'router',
+                                        'ip_address': '192.168.60.11',
+                                        'status': 'online',
+                                    },
+                                ],
+                                'schema': {
+                                    'type': 'array',
+                                    'items': {
+                                        'type': 'object',
+                                        'required': [
+                                            'device_id',
+                                            'name',
+                                            'device_type',
+                                            'ip_address',
+                                            'status',
+                                        ],
+                                        'properties': {
+                                            'device_id': {'type': 'string'},
+                                            'name': {'type': 'string'},
+                                            'device_type': {'type': 'string'},
+                                            'ip_address': {'type': 'string'},
+                                            'status': {'type': 'string'},
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                    '422': {'description': 'Invalid filter or pagination parameter.'},
+                },
+            },
+        },
         '/alerts/': {
             'get': {
                 'tags': ['Alerts'],

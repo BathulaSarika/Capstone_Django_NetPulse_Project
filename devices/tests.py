@@ -20,6 +20,7 @@ from .repositories.contracts import DeviceRepository
 from .repositories.django_orm import DjangoDeviceRepository
 from .services.device_service import DeviceService
 from .services.probe import simulate_device_probe
+from .seed_data import seed_day_5_devices
 
 
 class DeviceModelAdminTests(TestCase):
@@ -126,6 +127,90 @@ class DashboardInventoryTests(TestCase):
         self.assertContains(response, 'No devices found')
         self.assertEqual(response.context['devices'].count(), 0)
 
+    def test_json_inventory_lists_all_devices_sorted_by_id(self):
+        response = self.client.get(
+            reverse('device_list'),
+            HTTP_ACCEPT='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [device['device_id'] for device in response.json()],
+            ['NP-RT-101', 'NP-SV-101', 'NP-SW-101'],
+        )
+        self.assertEqual(response.json()[0]['name'], 'Chennai Gateway')
+
+    def test_json_inventory_filters_by_status_type_and_search(self):
+        url = reverse('device_list')
+        cases = (
+            ({'status': 'offline'}, ['NP-SW-101']),
+            ({'device_type': 'router'}, ['NP-RT-101']),
+            ({'search': 'Chennai'}, ['NP-RT-101', 'NP-SV-101']),
+        )
+        for params, expected_ids in cases:
+            with self.subTest(params=params):
+                response = self.client.get(
+                    url,
+                    params,
+                    HTTP_ACCEPT='application/json',
+                )
+                self.assertEqual(
+                    [device['device_id'] for device in response.json()],
+                    expected_ids,
+                )
+
+    def test_json_inventory_paginates_after_sorting(self):
+        response = self.client.get(
+            reverse('device_list'),
+            {'limit': 2, 'offset': 1},
+            HTTP_ACCEPT='application/json',
+        )
+
+        self.assertEqual(
+            [device['device_id'] for device in response.json()],
+            ['NP-SV-101', 'NP-SW-101'],
+        )
+
+    @override_settings(DEFAULT_PAGE_SIZE=2)
+    def test_offset_without_limit_uses_configured_page_size(self):
+        response = self.client.get(
+            reverse('device_list'),
+            {'offset': 1},
+            HTTP_ACCEPT='application/json',
+        )
+
+        self.assertEqual(
+            [device['device_id'] for device in response.json()],
+            ['NP-SV-101', 'NP-SW-101'],
+        )
+
+    def test_json_inventory_rejects_invalid_pagination_with_422(self):
+        url = reverse('device_list')
+        for params in (
+            {'limit': 0},
+            {'limit': 101},
+            {'limit': 'not-a-number'},
+            {'offset': -1},
+            {'offset': 'not-a-number'},
+        ):
+            with self.subTest(params=params):
+                response = self.client.get(
+                    url,
+                    params,
+                    HTTP_ACCEPT='application/json',
+                )
+                self.assertEqual(response.status_code, 422)
+
+    def test_invalid_json_inventory_filters_return_422(self):
+        for params in ({'status': 'unknown'}, {'device_type': 'firewall'}):
+            with self.subTest(params=params):
+                response = self.client.get(
+                    reverse('device_list'),
+                    params,
+                    HTTP_ACCEPT='application/json',
+                )
+                self.assertEqual(response.status_code, 422)
+
 
 class SeedDevicesCommandTests(TestCase):
     def test_seed_command_is_idempotent_and_reports_fresh_database_counts(self):
@@ -171,6 +256,45 @@ class SeedDevicesCommandTests(TestCase):
         self.assertEqual(
             Device.objects.filter(device_name__icontains='server').count(),
             5,
+        )
+
+    def test_day_5_seed_is_idempotent_and_preserves_existing_device(self):
+        learner_device = Device.objects.create(
+            device_id='NP-LEARNER-01',
+            device_name='Learner-owned Router',
+            device_type=Device.DeviceType.ROUTER,
+            ip_address='192.168.60.11',
+            status=Device.Status.OFFLINE,
+            location='Learner Lab',
+        )
+        first_output = StringIO()
+        inserted, skipped = seed_day_5_devices(first_output)
+
+        self.assertEqual((inserted, skipped), (14, 1))
+        self.assertEqual(Device.objects.count(), 15)
+        self.assertIn('Inserted: 14; skipped: 1', first_output.getvalue())
+        learner_device.refresh_from_db()
+        self.assertEqual(learner_device.device_name, 'Learner-owned Router')
+        self.assertEqual(learner_device.location, 'Learner Lab')
+
+        second_output = StringIO()
+        inserted, skipped = seed_day_5_devices(second_output)
+        self.assertEqual((inserted, skipped), (0, 15))
+        self.assertEqual(Device.objects.count(), 15)
+
+    def test_day_5_seed_uses_exact_dataset_and_status_counts(self):
+        seed_day_5_devices(StringIO())
+
+        self.assertEqual(Device.objects.count(), 15)
+        self.assertEqual(Device.objects.filter(status=Device.Status.ONLINE).count(), 11)
+        self.assertEqual(Device.objects.filter(status=Device.Status.OFFLINE).count(), 4)
+        self.assertTrue(
+            Device.objects.filter(
+                device_name='Cisco-Core-Router-01',
+                device_type=Device.DeviceType.ROUTER,
+                ip_address='192.168.60.11',
+                status=Device.Status.ONLINE,
+            ).exists()
         )
 
 
@@ -346,6 +470,7 @@ class ApiDocumentationTests(TestCase):
         self.assertIn('/devices/{device_id}/probe/', schema['paths'])
         self.assertIn('/devices/{device_id}/status/', schema['paths'])
         self.assertIn('/alerts/', schema['paths'])
+        self.assertIn('/devices/', schema['paths'])
 
     def test_swagger_ui_uses_the_local_openapi_schema(self):
         response = self.client.get(reverse('swagger_ui'))
